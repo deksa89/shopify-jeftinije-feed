@@ -23,7 +23,7 @@ OUTPUT_PATH = Path(os.getenv("OUTPUT_PATH", "docs/jeftinije.xml"))
 # FEED_LOCALE="hr" -> Croatian translated feed
 FEED_LOCALE = os.getenv("FEED_LOCALE", "").strip()
 
-MIN_QUANTITY = int(os.getenv("MIN_QUANTITY", "3"))
+MIN_QUANTITY = int(os.getenv("MIN_QUANTITY", "1"))
 DEFAULT_CATEGORY = os.getenv(
     "DEFAULT_CATEGORY",
     "Erotska pomagala > Ostala erotska pomagala i pribor",
