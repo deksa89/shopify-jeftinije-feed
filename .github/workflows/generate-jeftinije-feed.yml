@@ -3,9 +3,8 @@ name: Generate Jeftinije XML Feeds
 on:
   workflow_dispatch:
   schedule:
-    # Runs every day at 03:17 UTC
-    # Croatia: 04:17 winter time / 05:17 summer time
-    - cron: "17 */12 * * *"
+    - cron: "30 0 * * *"
+      timezone: "Europe/Zagreb"
 
 permissions:
   contents: write
