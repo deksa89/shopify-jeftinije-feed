@@ -43,7 +43,7 @@ REQUIRE_EAN = os.getenv("REQUIRE_EAN", "false").lower() == "true"
 
 
 GRAPHQL_QUERY = """
-query ProductVariants($cursor: String) {
+query ProductVariants($cursor: String, $useHrPricing: Boolean!) {
   productVariants(first: 100, after: $cursor, query: "product_status:active") {
     pageInfo {
       hasNextPage
@@ -56,6 +56,10 @@ query ProductVariants($cursor: String) {
       barcode
       price
       compareAtPrice
+      hrPricing: contextualPricing(context: { country: HR }) @include(if: $useHrPricing) {
+        price { amount currencyCode }
+        compareAtPrice { amount }
+      }
       inventoryQuantity
       image {
         url
@@ -173,15 +177,29 @@ def shopify_graphql(query: str, variables: Optional[Dict[str, Any]] = None) -> D
 def fetch_variants() -> List[Dict[str, Any]]:
     variants: List[Dict[str, Any]] = []
     cursor = None
+    use_hr_pricing = FEED_LOCALE == "hr"
 
     while True:
-        data = shopify_graphql(GRAPHQL_QUERY, {"cursor": cursor})
+        data = shopify_graphql(
+            GRAPHQL_QUERY,
+            {"cursor": cursor, "useHrPricing": use_hr_pricing},
+        )
         connection = data["productVariants"]
+        nodes = connection["nodes"]
 
-        variants.extend(connection["nodes"])
+        if use_hr_pricing:
+            for variant in nodes:
+                pricing = variant["hrPricing"]
+                market_price = pricing["price"]
+                compare_at = pricing.get("compareAtPrice") or {}
+
+                variant["price"] = market_price["amount"]
+                variant["compareAtPrice"] = compare_at.get("amount")
+                variant["_feed_currency"] = market_price["currencyCode"]
+
+        variants.extend(nodes)
 
         page_info = connection["pageInfo"]
-
         if not page_info["hasNextPage"]:
             break
 
@@ -1069,7 +1087,8 @@ def build_item_xml(variant: Dict[str, Any]) -> str:
     if compare_at_price and float(compare_at_price) > float(price):
         lines.append(numeric_tag("regularPrice", compare_at_price))
 
-    lines.append(text_tag("curCode", DEFAULT_CURRENCY, use_cdata=False))
+    currency = variant.get("_feed_currency", DEFAULT_CURRENCY)
+    lines.append(text_tag("curCode", currency, use_cdata=False))
     lines.append(text_tag("stock", DEFAULT_STOCK, use_cdata=False))
     lines.append(numeric_tag("quantity", int(variant["inventoryQuantity"])))
     lines.append(text_tag("fileUnder", limit_text(category, 400)))
