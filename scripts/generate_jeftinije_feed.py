@@ -1099,7 +1099,8 @@ def build_item_xml(variant: Dict[str, Any]) -> str:
 
     lines.append(text_tag("productCode", sku))
     lines.append(text_tag("condition", "new", use_cdata=False))
-    lines.append(numeric_tag("deliveryCost", DELIVERY_COST))
+    delivery_cost = "0.00" if float(price) > 80 else DELIVERY_COST
+    lines.append(numeric_tag("deliveryCost", delivery_cost))    
     lines.append(numeric_tag("deliveryTimeMin", DELIVERY_TIME_MIN))
     lines.append(numeric_tag("deliveryTimeMax", DELIVERY_TIME_MAX))
 
