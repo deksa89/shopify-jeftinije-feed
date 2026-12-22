@@ -27,6 +27,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Run feed regression tests
+        run: python -m unittest discover -s tests -v
+
       - name: Generate English XML feed
         env:
           SHOPIFY_STORE: ${{ vars.SHOPIFY_STORE }}
