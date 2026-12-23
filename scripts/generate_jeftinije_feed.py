@@ -517,23 +517,18 @@ def normalize_ean(value: Optional[str]) -> str:
 
 
 def product_url(product: Dict[str, Any], variant_id: str) -> str:
-    translated_handle = translated_product_handle(product)
+    # ACTIVE is not the same as published to Online Store. Shopify returns
+    # null onlineStoreUrl for an unpublished product. Never invent a live URL.
+    online_url = product.get("onlineStoreUrl")
+    if not online_url:
+        return ""
 
+    translated_handle = translated_product_handle(product)
     if FEED_LOCALE and translated_handle:
         return f"https://{PUBLIC_STORE_DOMAIN}/{FEED_LOCALE}/products/{translated_handle}?variant={variant_id}"
 
-    online_url = product.get("onlineStoreUrl")
-
-    if online_url:
-        separator = "&" if "?" in online_url else "?"
-        return f"{online_url}{separator}variant={variant_id}"
-
-    handle = translated_handle or product.get("handle")
-
-    if handle:
-        return f"https://{PUBLIC_STORE_DOMAIN}/products/{handle}?variant={variant_id}"
-
-    return ""
+    separator = "&" if "?" in online_url else "?"
+    return f"{online_url}{separator}variant={variant_id}"
 
 
 def all_image_urls(variant: Dict[str, Any]) -> List[str]:
@@ -943,33 +938,36 @@ def has_variant_title(variant: Dict[str, Any]) -> bool:
     return bool(title and title.lower() != "default title")
 
 
-def should_include_variant(variant: Dict[str, Any]) -> bool:
+def exclusion_reason(variant: Dict[str, Any]) -> Optional[str]:
     product = variant.get("product") or {}
 
     if product.get("status") != "ACTIVE":
-        return False
+        return "not_active"
+
+    if not product.get("onlineStoreUrl"):
+        return "not_published_online_store"
 
     quantity = variant.get("inventoryQuantity")
-
     if quantity is None or int(quantity) < MIN_QUANTITY:
-        return False
+        return "insufficient_inventory"
 
     if not normalize_price(variant.get("price")):
-        return False
+        return "missing_price"
 
     if not collapse_whitespace(variant.get("sku")):
-        return False
+        return "missing_sku"
 
     if not main_image_url(variant):
-        return False
-
-    if not product_url(product, numeric_id(variant["id"])):
-        return False
+        return "missing_image"
 
     if REQUIRE_EAN and not normalize_ean(variant.get("barcode")):
-        return False
+        return "invalid_ean"
 
-    return True
+    return None
+
+
+def should_include_variant(variant: Dict[str, Any]) -> bool:
+    return exclusion_reason(variant) is None
 
 
 def cdata(value: Any) -> str:
@@ -1119,6 +1117,7 @@ def build_item_xml(variant: Dict[str, Any]) -> str:
 def build_xml(variants: List[Dict[str, Any]]) -> str:
     included_count = 0
     skipped_count = 0
+    skipped_reasons: Dict[str, int] = {}
 
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1126,8 +1125,10 @@ def build_xml(variants: List[Dict[str, Any]]) -> str:
     ]
 
     for variant in variants:
-        if not should_include_variant(variant):
+        reason = exclusion_reason(variant)
+        if reason:
             skipped_count += 1
+            skipped_reasons[reason] = skipped_reasons.get(reason, 0) + 1
             continue
 
         parts.append(build_item_xml(variant))
@@ -1137,6 +1138,8 @@ def build_xml(variants: List[Dict[str, Any]]) -> str:
 
     print(f"Included variants: {included_count}")
     print(f"Skipped variants: {skipped_count}")
+    for reason, count in sorted(skipped_reasons.items()):
+        print(f"  {reason}: {count}")
 
     return "\n".join(parts) + "\n"
 

@@ -1,7 +1,17 @@
 name: Generate Jeftinije XML Feeds
+run-name: Jeftinije XML ${{ inputs.integration_id || 'redovno osvježenje' }}
 
 on:
   workflow_dispatch:
+    inputs:
+      preview_only:
+        description: Generiraj i provjeri HR/EN XML bez commita
+        type: boolean
+        default: false
+      integration_id:
+        description: ID read-only provjere povezivanja
+        type: string
+        default: ""
   schedule:
     - cron: "30 0 * * *"
       timezone: "Europe/Zagreb"
@@ -11,7 +21,7 @@ permissions:
 
 concurrency:
   group: jeftinije-xml-feed
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   generate-feeds:
@@ -26,6 +36,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Run feed regression tests
+        run: python -m unittest discover -s tests -v
 
       - name: Generate English XML feed
         env:
@@ -63,7 +76,19 @@ jobs:
           REQUIRE_EAN: "false"
         run: python scripts/generate_jeftinije_feed.py
 
+      - name: Upload preview XML feeds
+        if: inputs.preview_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeftinije-preview
+          path: |
+            docs/jeftinije-hr.xml
+            docs/jeftinije-en.xml
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Commit updated XML feeds
+        if: github.event_name == 'schedule' || !inputs.preview_only
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
